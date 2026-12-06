@@ -12,7 +12,7 @@ declare -A DEPS
 DEPS[ohNet]="1.43.6376"
 DEPS[ohWafHelpers]="0.2.176"
 DEPS[ohMediaPlayer]="1.174.1272"
-DEPS[ohNetGenerated]="1.1.260"
+DEPS[ohNetGenerated]="1.1.262"
 
 declare -A PLATFORM_MAP
 PLATFORM_MAP[ohNet]="aarch64-scarthgap-linux-${DEBUG_MODE}"
