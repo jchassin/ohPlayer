@@ -720,9 +720,9 @@ Views = function($){
                 });
                 editor.append(headerRow);
               }
-              $(aParameter.value).each(function(idx, row){
+              $.each(aParameter.value, function(idx, row){
                 var rowElem = $('<tr/>');
-                $(row).each(function(idx2, col){
+                $.each(row, function(idx2, col){
                   var colElem = $('<td/>');
                   colElem.text(col);
                   rowElem.append(colElem);
