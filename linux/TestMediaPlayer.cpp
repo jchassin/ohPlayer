@@ -834,7 +834,7 @@ void TestMediaPlayer::RegisterPlugins(Environment& aEnv)
     const TUint raopServerPriority = priorityFiller;
     iMediaPlayer->Add(SourceFactory::NewRaop(*iMediaPlayer, Optional<IClockPuller>(nullptr), macAddr, raopServerPriority, *iMediaPlayer->Env().MdnsProvider()));
     iMediaPlayer->Add(SourceFactory::NewReceiver(*iMediaPlayer,
-                                                 Optional<IClockPuller>(nullptr),
+                                                 Optional<IClockPuller>(iMediaPlayer->Pipeline().PhaseAdjuster()),
                                                  Optional<IOhmTimestamper>(iTxTimestamper),
                                                  Optional<IOhmTimestamper>(iRxTimestamper),
                                                  Optional<IOhmMsgProcessor>(*iSongcastLatencyLogger)));
