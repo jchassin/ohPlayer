@@ -19,11 +19,27 @@ Views = function($){
     var iHelptexts = { };
     var iParametersLookup = { };
 
+    function SanitizeLinkUri(aLinkUri)
+    {
+      if (!aLinkUri) {
+        return "#";
+      }
+      try {
+        var parsed = new URL(aLinkUri, window.location.href);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          return parsed.href;
+        }
+      } catch (e) {
+      }
+      return "#";
+    }
+
     function SetLogo(aImageUri, aLinkUri, aTitle)
     {
       var link = $("<a></a>");
       var image = $("<img/>").attr("src", aImageUri);
-      link.attr({href: aLinkUri,
+      var safeLinkUri = SanitizeLinkUri(aLinkUri);
+      link.attr({href: safeLinkUri,
                  title: aTitle,
                  target: '_blank'});
       link.append(image)
