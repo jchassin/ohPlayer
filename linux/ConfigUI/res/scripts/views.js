@@ -19,13 +19,51 @@ Views = function($){
     var iHelptexts = { };
     var iParametersLookup = { };
 
+    function SanitizeUri(aUri)
+    {
+      if (!aUri) {
+        return null;
+      }
+      var uri = $.trim(aUri);
+      if (!uri) {
+        return null;
+      }
+
+      // Allow relative URLs and absolute http/https URLs only.
+      if (uri.indexOf('/') === 0 || uri.indexOf('./') === 0 || uri.indexOf('../') === 0) {
+        return uri;
+      }
+
+      var lower = uri.toLowerCase();
+      if (lower.indexOf('http://') === 0 || lower.indexOf('https://') === 0) {
+        return uri;
+      }
+
+      return null;
+    }
+
     function SetLogo(aImageUri, aLinkUri, aTitle)
     {
-      $("<a><img src='" + aImageUri + "'/></a>")
-          .attr({href: aLinkUri,
-                 title: aTitle,
-                 target: '_blank'})
-          .appendTo($("#logo").empty());
+      var safeImageUri = SanitizeUri(aImageUri);
+      var safeLinkUri = SanitizeUri(aLinkUri);
+      var logo = $("#logo").empty();
+
+      var anchor = $("<a>")
+          .attr({
+            title: aTitle,
+            target: '_blank'
+          });
+
+      if (safeLinkUri) {
+        anchor.attr("href", safeLinkUri);
+      }
+
+      var image = $("<img>");
+      if (safeImageUri) {
+        image.attr("src", safeImageUri);
+      }
+
+      anchor.append(image).appendTo(logo);
     }
 
     function CreateRebootButton()
