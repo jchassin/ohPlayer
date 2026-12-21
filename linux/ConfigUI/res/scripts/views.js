@@ -968,11 +968,12 @@ Views = function($){
                 newCurrentValue = "";
             }
         }
+        var escapedInputValue = $("<div/>").text(input.val()).html();
         if (input.attr('class').indexOf("Invalid") >= 0) {
-            return "<span class='HelpTextInvalid'>" + input.val() + "</span> (Invalid)";
+            return "<span class='HelpTextInvalid'>" + escapedInputValue + "</span> (Invalid)";
         }
         else if (aErrorInfoOnly) {
-            return "<span class='HelpTextInvalid'>" + input.val() + "</span>";
+            return "<span class='HelpTextInvalid'>" + escapedInputValue + "</span>";
         }
         else {
             return newCurrentValue;
