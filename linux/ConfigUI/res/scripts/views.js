@@ -21,10 +21,12 @@ Views = function($){
 
     function SetLogo(aImageUri, aLinkUri, aTitle)
     {
-      $("<a><img src='" + aImageUri + "'/></a>")
-          .attr({href: aLinkUri,
+      var link = $("<a></a>");
+      var image = $("<img/>").attr("src", aImageUri);
+      link.attr({href: aLinkUri,
                  title: aTitle,
-                 target: '_blank'})
+                 target: '_blank'});
+      link.append(image)
           .appendTo($("#logo").empty());
     }
 
