@@ -48,7 +48,9 @@ Dialogs = function($) {
         }
         // default (may be blank)
         if (!aErrorInfoOnly) {
-            text.append(kDefaultHeader + helpTextProperties.defaultValue + kDefaultFooter);
+            text.append($("<span class='HelpTextTitle'></span>").text("Default: "));
+            text.append($("<span class='HelpTextOption'></span>").text(helpTextProperties.defaultValue));
+            text.append("<br/>");
         }
         // reboot message
         if (aParameter.RequiresReboot && !aErrorInfoOnly) {
