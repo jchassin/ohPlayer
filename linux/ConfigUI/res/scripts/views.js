@@ -707,7 +707,17 @@ Views = function($){
               editor = $("<a class='ElementLink' target='_blank'></a>");
               editor.append($("<span/>").html(aParameter.LinkText));
               editor.attr('title', aParameter.LinkTitle);
-              editor.attr('href', aParameter.value);
+              var hrefValue = (aParameter.value == null) ? "" : String(aParameter.value).trim();
+              try {
+                var parsedHref = new URL(hrefValue, window.location.href);
+                if (parsedHref.protocol === "http:" || parsedHref.protocol === "https:" || parsedHref.protocol === "mailto:") {
+                  editor.attr('href', parsedHref.href);
+                } else {
+                  editor.attr('href', '#');
+                }
+              } catch (e) {
+                editor.attr('href', '#');
+              }
               break;
             case "READ-ONLY-LIST":
               editor = $('<table class=\'ReadOnlyList\'/>')
