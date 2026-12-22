@@ -632,6 +632,27 @@ Views = function($){
         return newElement;
     }
 
+    function SanitizeImageSrc(url){
+      if (typeof url !== "string"){
+        return "";
+      }
+
+      var trimmed = $.trim(url);
+      if (!trimmed){
+        return "";
+      }
+
+      // Allow only http(s), relative URLs, and image data URIs.
+      if (/^(https?:)?\/\//i.test(trimmed) ||
+          /^[/.][^"'<>\s]*$/.test(trimmed) ||
+          /^[a-zA-Z0-9_\-./]+$/.test(trimmed) ||
+          /^data:image\/[a-zA-Z0-9.+-]+;base64,[a-zA-Z0-9+/=]+$/i.test(trimmed)) {
+        return trimmed;
+      }
+
+      return "";
+    }
+
     function CreateElementHtml(aParameter){
       var expandable = (aParameter.Collection ? "class='Expandable Toggle_" + aParameter.CollectionId + "'" : "");
       var placeholder = $("<div id='" + aParameter.Id +"'" + expandable + " class='Parameter'></div>");
@@ -658,7 +679,7 @@ Views = function($){
           }
           if (aParameter.type == "rebootbutton"){
             var imgContainer = $("<span/>");
-            imgContainer.append($('<img>').attr('src', aParameter.value));
+            imgContainer.append($('<img>').attr('src', SanitizeImageSrc(aParameter.value)));
             imgContainer.attr("title", aParameter.DisplayName);
             imgContainer.addClass('ModelIcon');
 
