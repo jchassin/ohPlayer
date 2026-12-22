@@ -19,10 +19,27 @@ Views = function($){
     var iHelptexts = { };
     var iParametersLookup = { };
 
+    function SanitiseLinkUri(aLinkUri)
+    {
+      if (!aLinkUri || typeof aLinkUri !== "string") {
+        return "#";
+      }
+      try {
+        var parsed = new URL(aLinkUri, window.location.href);
+        var protocol = parsed.protocol ? parsed.protocol.toLowerCase() : "";
+        if (protocol === "http:" || protocol === "https:") {
+          return parsed.href;
+        }
+      } catch (e) {
+      }
+      return "#";
+    }
+
     function SetLogo(aImageUri, aLinkUri, aTitle)
     {
+      var safeLinkUri = SanitiseLinkUri(aLinkUri);
       $("<a><img src='" + aImageUri + "'/></a>")
-          .attr({href: aLinkUri,
+          .attr({href: safeLinkUri,
                  title: aTitle,
                  target: '_blank'})
           .appendTo($("#logo").empty());
