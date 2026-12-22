@@ -38,11 +38,12 @@ Views = function($){
     function SetLogo(aImageUri, aLinkUri, aTitle)
     {
       var safeLinkUri = SanitiseLinkUri(aLinkUri);
+      var safeImageUri = SanitiseLinkUri(aImageUri);
       var logo = $("<a/>")
           .attr({href: safeLinkUri,
                  title: aTitle,
                  target: '_blank'});
-      var img = $("<img/>").attr("src", aImageUri);
+      var img = $("<img/>").attr("src", safeImageUri);
       logo.append(img).appendTo($("#logo").empty());
     }
 
