@@ -46,8 +46,8 @@ Views = function($){
     function SetTitle(aModelName)
     {
         var title = aModelName + " Configuration";
-        ($("title").empty()).append(title);
-        ($("#headertitle").empty()).append(title);
+        ($("title").empty()).text(title);
+        ($("#headertitle").empty()).text(title);
 
     }
 
