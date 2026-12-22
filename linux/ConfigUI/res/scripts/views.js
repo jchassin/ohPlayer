@@ -38,11 +38,12 @@ Views = function($){
     function SetLogo(aImageUri, aLinkUri, aTitle)
     {
       var safeLinkUri = SanitiseLinkUri(aLinkUri);
-      $("<a><img src='" + aImageUri + "'/></a>")
+      var logo = $("<a/>")
           .attr({href: safeLinkUri,
                  title: aTitle,
-                 target: '_blank'})
-          .appendTo($("#logo").empty());
+                 target: '_blank'});
+      var img = $("<img/>").attr("src", aImageUri);
+      logo.append(img).appendTo($("#logo").empty());
     }
 
     function CreateRebootButton()
