@@ -383,7 +383,9 @@ Views = function($){
       $(".RadioPresetGroupTitle_" + aPresetIndex).each(function(){
         var expanded = $(this).data("expanded");
         $(this).empty();
-        $(this).append((expanded ? " &minus; " : " + ") + " &nbsp;&nbsp;" + title);
+        $(this).append(document.createTextNode(expanded ? " \u2212 " : " + "));
+        $(this).append(document.createTextNode("\u00A0\u00A0"));
+        $(this).append(document.createTextNode(title));
       });
     }
 
