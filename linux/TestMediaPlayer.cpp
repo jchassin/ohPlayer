@@ -162,10 +162,18 @@ SongcastLatencyLogger::SongcastLatencyLogger(TUint aDownstreamJiffies)
     , iLastAudioUs(0)
     , iLastFrame(0)
     , iLastNetworkTimestamp(0)
+    , iLastRxTimestamp(0)
     , iLastSampleRate(0)
     , iHaveLastAudio(false)
     , iHaveLastNetworkTimestamp(false)
+    , iHaveLastRxTimestamp(false)
 {
+}
+
+TUint SongcastLatencyLogger::Timestamp(TUint)
+{
+    return (TUint)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
@@ -185,9 +193,15 @@ void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
                 senderGapMs = Jiffies::FromSongcastTime(timestampDelta, sampleRate) / Jiffies::kPerMs;
                 senderGapValid = true;
             }
-            OhLog::Print("Songcast: audio interval localUs=%llu frameDelta=%d rate=%u->%u senderMs=%llu senderValid=%u sampleStart=%llu\n",
-                         localGapUs, static_cast<TInt>(frame - iLastFrame), iLastSampleRate, sampleRate,
-                         senderGapMs, senderGapValid, aMsg.SampleStart());
+            TUint rxGapMs = 0;
+            TBool rxGapValid = false;
+            if (aMsg.RxTimestamped() && iHaveLastRxTimestamp && !rateChanged) {
+                rxGapMs = aMsg.RxTimestamp() - iLastRxTimestamp;
+                rxGapValid = true;
+            }
+            OhLog::Print("Songcast: audio interval localUs=%llu rxMs=%u rxValid=%u frameDelta=%d rate=%u->%u senderMs=%llu senderValid=%u sampleStart=%llu\n",
+                         localGapUs, rxGapMs, rxGapValid, static_cast<TInt>(frame - iLastFrame),
+                         iLastSampleRate, sampleRate, senderGapMs, senderGapValid, aMsg.SampleStart());
         }
     }
     iLastAudioUs = nowUs;
@@ -196,6 +210,8 @@ void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
     iHaveLastAudio = true;
     iLastNetworkTimestamp = aMsg.NetworkTimestamp();
     iHaveLastNetworkTimestamp = aMsg.Timestamped();
+    iLastRxTimestamp = aMsg.RxTimestamp();
+    iHaveLastRxTimestamp = aMsg.RxTimestamped();
 
     const TUint latency = aMsg.MediaLatency();
     if (latency != iLastLatency) {
@@ -867,10 +883,11 @@ void TestMediaPlayer::RegisterPlugins(Environment& aEnv)
     iMediaPlayer->Pipeline().GetThreadPriorities(priorityFiller, priorityFlywheelRamper, priorityStarvationRamper, priorityCodec, priorityEvent);
     const TUint raopServerPriority = priorityFiller;
     iMediaPlayer->Add(SourceFactory::NewRaop(*iMediaPlayer, Optional<IClockPuller>(nullptr), macAddr, raopServerPriority, *iMediaPlayer->Env().MdnsProvider()));
+    IOhmTimestamper* rxTimestamper = (iRxTimestamper != nullptr ? iRxTimestamper : static_cast<IOhmTimestamper*>(iSongcastLatencyLogger.get()));
     iMediaPlayer->Add(SourceFactory::NewReceiver(*iMediaPlayer,
                                                  Optional<IClockPuller>(nullptr),
                                                  Optional<IOhmTimestamper>(iTxTimestamper),
-                                                 Optional<IOhmTimestamper>(iRxTimestamper),
+                                                 Optional<IOhmTimestamper>(rxTimestamper),
                                                  Optional<IOhmMsgProcessor>(*iSongcastLatencyLogger)));
 
 #ifdef RAAT_ENABLE
