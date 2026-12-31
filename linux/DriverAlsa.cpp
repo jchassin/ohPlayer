@@ -1139,9 +1139,26 @@ TUint DriverAlsa::Pimpl::DriverDelayJiffies(TUint aSampleRate)
         delayFrames = 0;
     }
 
-    const TUint delayJiffies = (TUint)delayFrames * Jiffies::PerSample(aSampleRate);
-    OhLog::Print("DriverAlsa: delay report rate=%u state=%d frames=%ld jiffies=%u ms=%u\n",
-                 aSampleRate, static_cast<int>(state), static_cast<long>(delayFrames),
+    snd_pcm_hw_params_t* hwParams;
+    snd_pcm_hw_params_alloca(&hwParams);
+    ret = snd_pcm_hw_params_current(iHandle, hwParams);
+    if (ret < 0) {
+        OhLog::Print("DriverAlsa: delay report=0 reason=hw-params-current rate=%u state=%d ret=%d\n",
+                     aSampleRate, static_cast<int>(state), ret);
+        return 0;
+    }
+
+    unsigned int handleRate = 0;
+    ret = snd_pcm_hw_params_get_rate(hwParams, &handleRate, nullptr);
+    if (ret < 0 || handleRate == 0) {
+        OhLog::Print("DriverAlsa: delay report=0 reason=hw-params-rate rate=%u handleRate=%u state=%d ret=%d\n",
+                     aSampleRate, handleRate, static_cast<int>(state), ret);
+        return 0;
+    }
+
+    const TUint delayJiffies = (TUint)delayFrames * Jiffies::PerSample(handleRate);
+    OhLog::Print("DriverAlsa: delay report rate=%u handleRate=%u state=%d frames=%ld jiffies=%u ms=%u\n",
+                 aSampleRate, handleRate, static_cast<int>(state), static_cast<long>(delayFrames),
                  delayJiffies, delayJiffies / Jiffies::kPerMs);
     return delayJiffies;
 }
