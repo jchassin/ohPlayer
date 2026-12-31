@@ -1151,17 +1151,14 @@ OpenHome::Net::Library* TestMediaPlayerInit::CreateLibrary(
     initParams->SetDvLpecServerPort(2324);
 #endif
     // Debug log levels. kSources logs track/artist display updates.
-    // kMedia and kPipeline are disabled: they are extremely verbose
-    // (every HLS segment fetch / pipeline element transition is logged)
-    // and were only useful during bring-up.
     // AddLevel (not SetLevel) so the ohPlayer application level enabled in
     // main() (OhLog::kLevel = kApplication0) is preserved.
     Debug::AddLevel(Debug::kSources);
-    //Debug::AddLevel(Debug::kPipeline);
-    //Debug::AddLevel(Debug::kMedia);
+    Debug::AddLevel(Debug::kPipeline);
+    Debug::AddLevel(Debug::kMedia);
     Debug::AddLevel(Debug::kRaat);
     Debug::AddLevel(Debug::kAdapterChange);
-    //Debug::AddLevel(Debug::kSongcast);
+    Debug::AddLevel(Debug::kSongcast);
     Debug::AddLevel(Debug::kOAuth);
     Debug::SetSeverity(Debug::kSeverityInfo);
     Net::Library* lib = new Net::Library(initParams);
