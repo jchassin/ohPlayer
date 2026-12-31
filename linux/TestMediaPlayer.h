@@ -140,6 +140,12 @@ private:
 private:
     const TUint iDownstreamJiffies;
     TUint iLastLatency;
+    TUint64 iLastAudioUs;
+    TUint iLastFrame;
+    TUint iLastNetworkTimestamp;
+    TUint iLastSampleRate;
+    TBool iHaveLastAudio;
+    TBool iHaveLastNetworkTimestamp;
 };
 
 class DummyRaatSignalPath

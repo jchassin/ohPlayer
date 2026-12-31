@@ -11,6 +11,7 @@
 #include <OpenHome/Types.h>
 #include <OpenHome/Net/Private/DviStack.h>
 #include <cstdlib>
+#include <chrono>
 #include <unistd.h>
 #include <OpenHome/Av/MediaPlayer.h>
 #include <OpenHome/Av/Product.h>
@@ -158,11 +159,44 @@ void RebootLogger::Reboot(const Brx& aReason)
 SongcastLatencyLogger::SongcastLatencyLogger(TUint aDownstreamJiffies)
     : iDownstreamJiffies(aDownstreamJiffies)
     , iLastLatency(UINT_MAX)
+    , iLastAudioUs(0)
+    , iLastFrame(0)
+    , iLastNetworkTimestamp(0)
+    , iLastSampleRate(0)
+    , iHaveLastAudio(false)
+    , iHaveLastNetworkTimestamp(false)
 {
 }
 
 void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
 {
+    const TUint64 nowUs = (TUint64)std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const TUint frame = aMsg.Frame();
+    const TUint sampleRate = aMsg.SampleRate();
+    if (iHaveLastAudio) {
+        const TUint64 localGapUs = nowUs - iLastAudioUs;
+        const TBool rateChanged = (sampleRate != iLastSampleRate);
+        if (localGapUs >= 50000 || rateChanged) {
+            TUint64 senderGapMs = 0;
+            TBool senderGapValid = false;
+            if (aMsg.Timestamped() && iHaveLastNetworkTimestamp && !rateChanged) {
+                const TUint timestampDelta = aMsg.NetworkTimestamp() - iLastNetworkTimestamp;
+                senderGapMs = Jiffies::FromSongcastTime(timestampDelta, sampleRate) / Jiffies::kPerMs;
+                senderGapValid = true;
+            }
+            OhLog::Print("Songcast: audio interval localUs=%llu frameDelta=%d rate=%u->%u senderMs=%llu senderValid=%u sampleStart=%llu\n",
+                         localGapUs, static_cast<TInt>(frame - iLastFrame), iLastSampleRate, sampleRate,
+                         senderGapMs, senderGapValid, aMsg.SampleStart());
+        }
+    }
+    iLastAudioUs = nowUs;
+    iLastFrame = frame;
+    iLastSampleRate = sampleRate;
+    iHaveLastAudio = true;
+    iLastNetworkTimestamp = aMsg.NetworkTimestamp();
+    iHaveLastNetworkTimestamp = aMsg.Timestamped();
+
     const TUint latency = aMsg.MediaLatency();
     if (latency != iLastLatency) {
         iLastLatency = latency;
