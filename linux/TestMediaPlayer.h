@@ -149,6 +149,7 @@ private:
     TUint iLastFrame;
     TUint iLastNetworkTimestamp;
     TUint iLastRxTimestamp;
+    TUint64 iLastSampleStart;
     TUint iLastSampleRate;
     TBool iHaveLastAudio;
     TBool iHaveLastNetworkTimestamp;

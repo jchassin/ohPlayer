@@ -163,6 +163,7 @@ SongcastLatencyLogger::SongcastLatencyLogger(TUint aDownstreamJiffies)
     , iLastFrame(0)
     , iLastNetworkTimestamp(0)
     , iLastRxTimestamp(0)
+    , iLastSampleStart(0)
     , iLastSampleRate(0)
     , iHaveLastAudio(false)
     , iHaveLastNetworkTimestamp(false)
@@ -182,6 +183,7 @@ void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
         std::chrono::steady_clock::now().time_since_epoch()).count();
     const TUint frame = aMsg.Frame();
     const TUint sampleRate = aMsg.SampleRate();
+    const TUint64 sampleStart = aMsg.SampleStart();
     if (iHaveLastAudio) {
         const TUint64 localGapUs = nowUs - iLastAudioUs;
         const TBool rateChanged = (sampleRate != iLastSampleRate);
@@ -194,18 +196,33 @@ void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
                 senderGapValid = true;
             }
             TUint rxGapMs = 0;
+            TUint rxPreMs = 0;
+            TUint rxProcMs = 0;
             TBool rxGapValid = false;
             if (aMsg.RxTimestamped() && iHaveLastRxTimestamp && !rateChanged) {
+                const TUint nowMs = (TUint)(nowUs / 1000);
+                const TUint previousLocalMs = (TUint)(iLastAudioUs / 1000);
                 rxGapMs = aMsg.RxTimestamp() - iLastRxTimestamp;
+                rxPreMs = aMsg.RxTimestamp() - previousLocalMs;
+                rxProcMs = nowMs - aMsg.RxTimestamp();
                 rxGapValid = true;
             }
-            OhLog::Print("Songcast: audio interval localUs=%llu rxMs=%u rxValid=%u frameDelta=%d rate=%u->%u senderMs=%llu senderValid=%u sampleStart=%llu\n",
-                         localGapUs, rxGapMs, rxGapValid, static_cast<TInt>(frame - iLastFrame),
-                         iLastSampleRate, sampleRate, senderGapMs, senderGapValid, aMsg.SampleStart());
+            TInt64 sampleDelta = 0;
+            TBool sampleDeltaValid = false;
+            if (!rateChanged) {
+                sampleDelta = (TInt64)sampleStart - (TInt64)iLastSampleStart;
+                sampleDeltaValid = true;
+            }
+            OhLog::Print("Songcast: audio interval localUs=%llu rxMs=%u preMs=%u procMs=%u rxValid=%u frameDelta=%d sampleDelta=%lld sampleDeltaValid=%u samples=%u rate=%u->%u senderMs=%llu senderValid=%u sampleStart=%llu\n",
+                         localGapUs, rxGapMs, rxPreMs, rxProcMs, rxGapValid,
+                         static_cast<TInt>(frame - iLastFrame), static_cast<long long>(sampleDelta),
+                         sampleDeltaValid, aMsg.Samples(), iLastSampleRate, sampleRate,
+                         senderGapMs, senderGapValid, sampleStart);
         }
     }
     iLastAudioUs = nowUs;
     iLastFrame = frame;
+    iLastSampleStart = sampleStart;
     iLastSampleRate = sampleRate;
     iHaveLastAudio = true;
     iLastNetworkTimestamp = aMsg.NetworkTimestamp();
