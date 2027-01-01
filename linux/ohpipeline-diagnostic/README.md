@@ -64,5 +64,7 @@ with the diagnostic binary. Useful log lines include `DIAG`, `Pipeline buffers`,
 `OHU: Sender Halted`/`OHU: Joined`.
 
 These logs are for diagnosing delay-reference and event-ordering differences;
-they do not directly measure absolute DS-to-ohPlayer output offset. Raw logs can
-contain credentials or signed URLs, so redact them before sharing.
+they do not directly measure absolute DS-to-ohPlayer output offset. The
+`PhaseAdjuster::Update` and PCM packet traces are intentionally verbose; use the
+bounded procedure in [`TESTING.md`](TESTING.md) rather than a long soak capture.
+Raw logs can contain credentials or signed URLs, so redact them before sharing.

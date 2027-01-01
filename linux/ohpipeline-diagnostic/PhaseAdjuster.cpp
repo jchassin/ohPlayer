@@ -169,6 +169,15 @@ Msg* PhaseAdjuster::ProcessMsg(MsgDecodedStream* aMsg)
 Msg* PhaseAdjuster::ProcessMsg(MsgAudioPcm* aMsg)
 {
     if (iEnabled) {
+        TInt trackedJiffies;
+        {
+            AutoMutex _(iLockClockPuller);
+            trackedJiffies = iTrackedJiffies;
+        }
+        LOG(kMedia, "DIAG PhaseAdjuster::ProcessMsg(MsgAudioPcm) jiffies=%u trackOffset=%llu observer=%d tracked=%d state=%d rate=%u\n",
+            aMsg->Jiffies(), static_cast<unsigned long long>(aMsg->TrackOffset()),
+            aMsg->HasBufferObserver() ? 1 : 0, trackedJiffies, static_cast<int>(iState),
+            iDecodedStream != nullptr ? iDecodedStream->StreamInfo().SampleRate() : 0);
         return AdjustAudio(Brn("audio"), aMsg);
     }
     return aMsg;
@@ -189,8 +198,11 @@ void PhaseAdjuster::Update(TInt aDelta)
         return;
     }
     TInt jiffies = 0;
+    TInt trackedBefore;
+    TInt trackedAfter;
     {
         AutoMutex _(iLockClockPuller);
+        trackedBefore = iTrackedJiffies;
         iTrackedJiffies += aDelta;
         if (iTrackedJiffies < 0) { /* see #7730 - pipeline occupancy going negative would
                                       imply we've been too aggressive when we zeroed tracked
@@ -198,7 +210,10 @@ void PhaseAdjuster::Update(TInt aDelta)
             jiffies = iTrackedJiffies;
             iTrackedJiffies = 0;
         }
+        trackedAfter = iTrackedJiffies;
     }
+    LOG(kMedia, "DIAG PhaseAdjuster::Update delta=%d before=%d after=%d state=%d delay=%u total=%u\n",
+        aDelta, trackedBefore, trackedAfter, static_cast<int>(iState), iDelayJiffies, iDelayTotalJiffies);
     if (jiffies < 0) {
         LOG(kMedia, "PhaseAdjuster error when trackedJiffies was reset - count went to %d (%dms)\n", jiffies, jiffies / Jiffies::kPerMs);
     }
