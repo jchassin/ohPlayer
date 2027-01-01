@@ -32,6 +32,20 @@ make
 
 `fetch_deps.sh` downloads the prebuilt dependency packages (ohNet, ohMediaPlayer, ohNetGenerated) and additionally fetches the `Generated/` ohNet headers and device-provider sources from the [ohNetGenerated](https://github.com/openhome/ohNetGenerated) GitHub tag matching the configured version (the prebuilt library does not ship the UPnP MediaServer providers; the Radio Browser needs them).
 
+## Temporary ohPipeline diagnostics
+
+An opt-in diagnostic build instruments local copies of `PhaseAdjuster.cpp` and
+`VariableDelay.cpp` without changing the normal binary or the dependency archive:
+
+```bash
+cd linux
+make diagnostic
+```
+
+The resulting binary is `raspbian/openhome-player-diagnostic`. See
+[`linux/ohpipeline-diagnostic/README.md`](../linux/ohpipeline-diagnostic/README.md)
+for the source revision, archive replacement checks, cleanup, and capture notes.
+
 ## Package (apt / .deb)
 
 ```bash

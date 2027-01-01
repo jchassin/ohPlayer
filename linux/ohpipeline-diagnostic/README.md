@@ -1,0 +1,68 @@
+# Temporary ohPipeline diagnostic override
+
+This directory contains local copies of two translation units from
+`openhome/ohPipeline` tag `ohMediaPlayer_1.174.1272`, commit
+`7742d43128697affa7ee7e1764114be996f9bf29`:
+
+- `PhaseAdjuster.cpp`
+- `VariableDelay.cpp`
+
+The copies add `DIAG` log messages and read-only snapshots for those messages.
+They do not change delay calculations, state transitions, buffer sizes, or the
+normal ohPlayer binary. The upstream
+license notices are retained in this directory.
+
+## Build
+
+From the repository root, after fetching the normal dependencies:
+
+```bash
+./fetch_deps.sh
+cd linux
+make
+make diagnostic
+```
+
+The normal build remains `raspbian/openhome-player`. The diagnostic build writes
+`raspbian/openhome-player-diagnostic` and uses a separate object directory and a
+copy of `libohPipeline.a` under `raspbian/diagnostic/`.
+
+The diagnostic archive rule deletes the original `PhaseAdjuster.cpp.89.o` and
+`VariableDelay.cpp.89.o` members from the copy, adds the locally compiled objects
+with those exact member names, rebuilds the archive index, and checks that each
+member occurs exactly once. It does not use `--allow-multiple-definition` and
+never modifies the dependency archive.
+
+The diagnostic objects use C++11, `DEFINE_TRACE` (required for `LOG` output), and
+the visibility/exception/PIC flags matching the packaged ohPipeline objects. Use
+the same AArch64 toolchain and dependency package as the normal build. `CXX`, `AR`, and `DIAG_CFLAGS` can be overridden on
+the make command line if the target toolchain requires it.
+
+Remove only the diagnostic artifacts with:
+
+```bash
+make clean-diagnostic
+```
+
+## Checks and capture
+
+The original and diagnostic archive member lists should be identical:
+
+```bash
+comm -3 \
+  <(ar t ../dependencies/aarch64-scarthgap-linux/ohMediaPlayer/lib/libohPipeline.a | sort) \
+  <(ar t raspbian/diagnostic/lib/libohPipeline.a | sort)
+ar t raspbian/diagnostic/lib/libohPipeline.a | grep -E '^(PhaseAdjuster|VariableDelay)\.cpp\.89\.o$'
+```
+
+The `comm` command should produce no output, and the `grep` command should print
+exactly two lines. Run several 44.1/48 kHz transitions and DS pause/resume cycles
+with the diagnostic binary. Useful log lines include `DIAG`, `Pipeline buffers`,
+`Songcast: audio interval`, `PhaseAdjuster`, `VariableDelayRight`,
+`DriverAlsa: delay`, `DriverAlsa: configured ALSA`, `Pipeline utilisation`,
+`StartFlywheelRamp`, `NotifyStarving`, `ReaderError`, `RESET`, `SendJoin`, and
+`OHU: Sender Halted`/`OHU: Joined`.
+
+These logs are for diagnosing delay-reference and event-ordering differences;
+they do not directly measure absolute DS-to-ohPlayer output offset. Raw logs can
+contain credentials or signed URLs, so redact them before sharing.
