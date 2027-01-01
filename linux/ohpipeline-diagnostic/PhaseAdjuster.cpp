@@ -189,6 +189,16 @@ Msg* PhaseAdjuster::ProcessMsg(MsgSilence* aMsg)
     // Therefore, easiest to allow all MsgSilence to pass to get a snapshot of delay when first MsgAudio seen, and only drop from the start of MsgAudio.
     // Otherwise, if start dropping too early in MsgSilence, can end up dropping so many MsgSilence that we don't get a reasonable estimate of accumulated error and quickly bring the error close to 0 and stop dropping early on in MsgAudio.
 
+    if (iEnabled) {
+        TInt trackedJiffies;
+        {
+            AutoMutex _(iLockClockPuller);
+            trackedJiffies = iTrackedJiffies;
+        }
+        LOG(kMedia, "DIAG PhaseAdjuster::ProcessMsg(MsgSilence) jiffies=%u observer=%d tracked=%d state=%d rate=%u\n",
+            aMsg->Jiffies(), aMsg->HasBufferObserver() ? 1 : 0, trackedJiffies, static_cast<int>(iState),
+            iDecodedStream != nullptr ? iDecodedStream->StreamInfo().SampleRate() : 0);
+    }
     return aMsg;
 }
 

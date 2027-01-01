@@ -3,8 +3,8 @@
 ## Objective
 
 Determine whether the residual between `PhaseAdjuster::iTrackedJiffies` and
-`VariableDelayRight` is a packet-boundary accounting effect, and record the
-order in which ALSA delay snapshots are used during format changes.
+`VariableDelayRight` is a packet-boundary or silence-accounting effect, and record
+the order in which ALSA delay snapshots are used during format changes.
 
 This is a diagnostic test, not a structural fix and not a direct measurement of
 absolute DS-to-ohPlayer acoustic offset.
@@ -21,8 +21,8 @@ absolute DS-to-ohPlayer acoustic offset.
   of every transition.
 - Capture ohPlayer and, when available, the DS debug log separately. Note the
   wall-clock time and direction of every manual action in a separate test note.
-- The new `Update` and PCM traces are intentionally verbose. Keep each capture
-  bounded; do not use this build for an unattended long-duration soak test.
+- The new `Update`, PCM, and silence traces are intentionally verbose. Keep each
+  capture bounded; do not use this build for an unattended long-duration soak test.
 
 ## Procedure
 
@@ -30,7 +30,9 @@ absolute DS-to-ohPlayer acoustic offset.
    for 10 seconds. Confirm that both of these lines appear before continuing:
    `DIAG PhaseAdjuster::Update` and
    `DIAG PhaseAdjuster::ProcessMsg(MsgAudioPcm)`. If either is absent, stop:
-   the wrong binary or log configuration is being used.
+   the wrong binary or log configuration is being used. When silence is generated,
+   also confirm `DIAG PhaseAdjuster::ProcessMsg(MsgSilence)`; absence of silence
+   during healthy stable playback is not itself a failure.
 2. Mark `T1: 44100 -> 48000`, start the 48000 Hz selection, and record at least
    10 seconds after the first new-format PCM packet.
 3. Mark `T2: 48000 -> 44100`, return to the 44100 Hz selection, and record at
@@ -54,6 +56,8 @@ For every transition and resume, retain the following lines and their order:
   and `total`.
 - `DIAG PhaseAdjuster::ProcessMsg(MsgAudioPcm)`: `jiffies`, `trackOffset`,
   `observer`, `tracked`, `state`, and `rate`.
+- `DIAG PhaseAdjuster::ProcessMsg(MsgSilence)`: `jiffies`, `observer`, `tracked`,
+  `state`, and `rate`. `MsgSilence` has no `trackOffset`.
 - `DIAG PhaseAdjuster::TryCalculateDelay`, `MsgDelay`, `MsgDecodedStream`,
   `MsgDrain`, and `AdjustAudio`.
 - `DIAG VariableDelayRight` and the existing `VariableDelayRight::ProcessMsg`.
@@ -70,11 +74,15 @@ Checks for the analysis:
    the previous offset plus the previous packet's `jiffies`. Mark format changes,
    drains, and joins as boundaries instead of treating their discontinuities as
    packet loss.
-3. Compare `Update.delta` with PCM `jiffies` and `observer`. Look specifically
-   for a packet-sized residual: at 44100 Hz, 221 samples are 282880 jiffies
-   (5.011338 ms); at 48000 Hz, 240 samples are 282240 jiffies (5 ms).
+3. Compare `Update.delta` with both PCM and `MsgSilence` `jiffies` and `observer`.
+   Account for silence explicitly: 112640 jiffies at 44100 Hz and 112896 jiffies
+   at 48000 Hz are both 2 ms. Do not expect every `Update` to have a PCM line.
+   Look specifically for a packet-sized residual: at 44100 Hz, 221 samples are
+   282880 jiffies (5.011338 ms); at 48000 Hz, 240 samples are 282240 jiffies
+   (5 ms).
 4. Record whether `tracked - VariableDelayRight.remaining` matches one such
-   packet, and whether it changes at the same time as `observer` or `trackOffset`.
+   packet or a silence interval, and whether it changes at the same time as
+   `observer` or `trackOffset`.
 5. Write down the exact order of the ALSA reconfiguration, `VariableDelayRight`
    calculation, and `PhaseAdjuster::TryCalculateDelay`. Do not replace
    `TotalJiffies` with `RemainingJiffies` merely to make the displayed error
@@ -84,10 +92,10 @@ Checks for the analysis:
    separate, expected case and must be labelled as such.
 
 A successful diagnostic capture contains both transition directions, at least
-three repetitions of each, complete post-resume audio, and enough packet/delta
-lines to perform the comparisons above. Audible cutoff or perceived offset must
-be recorded separately; internal error and reservoir occupancy are not absolute
-output-offset measurements. Use a metronome or simultaneous recording if that
+three repetitions of each, complete post-resume audio, and enough packet, silence,
+and delta lines to perform the comparisons above. Audible cutoff or perceived
+offset must be recorded separately; internal error and reservoir occupancy are not
+absolute output-offset measurements. Use a metronome or simultaneous recording if that
 offset must be quantified.
 
 ## Redacted extract commands
