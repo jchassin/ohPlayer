@@ -213,6 +213,8 @@ Msg* VariableDelayBase::DoPull()
     // msg(s) pulled above may have altered iDelayAdjustment (e.g. MsgMode sets it to zero)
     if ((iStatus == EStarting || iStatus == ERampedDown) && iDelayAdjustment > 0) {
         TUint size = ((TUint)iDelayAdjustment > kMaxMsgSilenceDuration? kMaxMsgSilenceDuration : (TUint)iDelayAdjustment);
+        const TUint requestedSize = size;
+        const TInt adjustmentBefore = iDelayAdjustment;
         auto stream = iDecodedStream->StreamInfo();
         MsgSilence* silence;
         if (stream.Format() == AudioFormat::Pcm) {
@@ -231,6 +233,10 @@ Msg* VariableDelayBase::DoPull()
         else {
             iDelayAdjustment -= size;
         }
+        LOG(kMedia, "DIAG VariableDelayBase::DoPull cause=delay-adjustment id=%s requested=%u actual=%u adjustmentBefore=%d adjustmentAfter=%d delay=%u status=%d observer=%d rate=%u\n",
+            iId, requestedSize, silence->Jiffies(), adjustmentBefore, iDelayAdjustment,
+            iDelayJiffies, static_cast<int>(iStatus), silence->HasBufferObserver() ? 1 : 0,
+            stream.SampleRate());
         if (iDelayAdjustment == 0) {
             LocalDelayApplied();
             if (iStatus == ERampedDown) {

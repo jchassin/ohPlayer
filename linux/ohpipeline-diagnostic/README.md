@@ -63,6 +63,19 @@ with the diagnostic binary. Useful log lines include `DIAG`, `Pipeline buffers`,
 `StartFlywheelRamp`, `NotifyStarving`, `ReaderError`, `RESET`, `SendJoin`, and
 `OHU: Sender Halted`/`OHU: Joined`.
 
+Silence diagnostics distinguish message creation from message observation:
+
+- `DIAG VariableDelayBase::DoPull cause=delay-adjustment` records silence created
+  for a delay adjustment, including `requested` versus rounded `actual` size,
+  `adjustmentBefore`/`adjustmentAfter`, target `delay`, `status`, `observer`, and
+  `rate`. It is logged after the existing adjustment subtraction and before any
+  resulting status change.
+- `DIAG PhaseAdjuster::AdjustAudio cause=negative-error` records silence created
+  by the negative-error branch and returned directly downstream. It need not produce
+  a `ProcessMsg(MsgSilence)` line.
+- `DIAG PhaseAdjuster::ProcessMsg(MsgSilence)` records only silence entering
+  `PhaseAdjuster`; its absence does not prove that no silence was created.
+
 These logs are for diagnosing delay-reference and event-ordering differences;
 they do not directly measure absolute DS-to-ohPlayer output offset. The
 `PhaseAdjuster::Update`, PCM packet, and silence traces are intentionally verbose;

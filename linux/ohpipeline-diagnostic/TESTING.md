@@ -3,8 +3,10 @@
 ## Objective
 
 Determine whether the residual between `PhaseAdjuster::iTrackedJiffies` and
-`VariableDelayRight` is a packet-boundary or silence-accounting effect, and record
-the order in which ALSA delay snapshots are used during format changes.
+`VariableDelayRight` is a packet-boundary or silence-accounting effect, distinguish
+silence created for a delay adjustment from silence created for a negative phase
+error, and record the order in which ALSA delay snapshots are used during format
+changes.
 
 This is a diagnostic test, not a structural fix and not a direct measurement of
 absolute DS-to-ohPlayer acoustic offset.
@@ -23,6 +25,13 @@ absolute DS-to-ohPlayer acoustic offset.
   wall-clock time and direction of every manual action in a separate test note.
 - The new `Update`, PCM, and silence traces are intentionally verbose. Keep each
   capture bounded; do not use this build for an unattended long-duration soak test.
+- Verify that the binary contains both new creation traces before starting:
+  `DIAG VariableDelayBase::DoPull cause=delay-adjustment` and
+  `DIAG PhaseAdjuster::AdjustAudio cause=negative-error`. For an unstripped binary:
+  ```bash
+  strings raspbian/openhome-player-diagnostic | grep -F 'cause=delay-adjustment'
+  strings raspbian/openhome-player-diagnostic | grep -F 'cause=negative-error'
+  ```
 
 ## Procedure
 
@@ -31,8 +40,12 @@ absolute DS-to-ohPlayer acoustic offset.
    `DIAG PhaseAdjuster::Update` and
    `DIAG PhaseAdjuster::ProcessMsg(MsgAudioPcm)`. If either is absent, stop:
    the wrong binary or log configuration is being used. When silence is generated,
-   also confirm `DIAG PhaseAdjuster::ProcessMsg(MsgSilence)`; absence of silence
-   during healthy stable playback is not itself a failure.
+   confirm the applicable creation trace: `DIAG VariableDelayBase::DoPull
+   cause=delay-adjustment` or `DIAG PhaseAdjuster::AdjustAudio cause=negative-error`.
+   Also retain `DIAG PhaseAdjuster::ProcessMsg(MsgSilence)` when present. That last
+   trace only records silence entering `PhaseAdjuster`; its absence does not prove
+   that no silence was created. Absence of silence during healthy stable playback
+   is not itself a failure.
 2. Mark `T1: 44100 -> 48000`, start the 48000 Hz selection, and record at least
    10 seconds after the first new-format PCM packet.
 3. Mark `T2: 48000 -> 44100`, return to the 44100 Hz selection, and record at
@@ -57,7 +70,17 @@ For every transition and resume, retain the following lines and their order:
 - `DIAG PhaseAdjuster::ProcessMsg(MsgAudioPcm)`: `jiffies`, `trackOffset`,
   `observer`, `tracked`, `state`, and `rate`.
 - `DIAG PhaseAdjuster::ProcessMsg(MsgSilence)`: `jiffies`, `observer`, `tracked`,
-  `state`, and `rate`. `MsgSilence` has no `trackOffset`.
+  `state`, and `rate`. `MsgSilence` has no `trackOffset`. This is an incoming-message
+  observation, not a creation trace.
+- `DIAG VariableDelayBase::DoPull cause=delay-adjustment`: `id`, `requested`,
+  `actual`, `adjustmentBefore`, `adjustmentAfter`, `delay`, `status`, `observer`,
+  and `rate`. The log is emitted after the existing adjustment subtraction and
+  before any resulting status change.
+- `DIAG PhaseAdjuster::AdjustAudio cause=negative-error`: `requested`, `actual`,
+  `error`, `tracked`, `target`, `observer`, and `rate`. This silence is returned
+  directly downstream and need not produce a `ProcessMsg(MsgSilence)` line.
+- For both creation traces, `requested` is the size before factory rounding and
+  `actual` is `MsgSilence::Jiffies()` after creation.
 - `DIAG PhaseAdjuster::TryCalculateDelay`, `MsgDelay`, `MsgDecodedStream`,
   `MsgDrain`, and `AdjustAudio`.
 - `DIAG VariableDelayRight` and the existing `VariableDelayRight::ProcessMsg`.
@@ -74,15 +97,22 @@ Checks for the analysis:
    the previous offset plus the previous packet's `jiffies`. Mark format changes,
    drains, and joins as boundaries instead of treating their discontinuities as
    packet loss.
-3. Compare `Update.delta` with both PCM and `MsgSilence` `jiffies` and `observer`.
-   Account for silence explicitly: 112640 jiffies at 44100 Hz and 112896 jiffies
-   at 48000 Hz are both 2 ms. Do not expect every `Update` to have a PCM line.
-   Look specifically for a packet-sized residual: at 44100 Hz, 221 samples are
-   282880 jiffies (5.011338 ms); at 48000 Hz, 240 samples are 282240 jiffies
-   (5 ms).
-4. Record whether `tracked - VariableDelayRight.remaining` matches one such
-   packet or a silence interval, and whether it changes at the same time as
-   `observer` or `trackOffset`.
+3. Compare `Update.delta` with PCM `jiffies`, incoming `MsgSilence` lines, and
+   both silence-creation traces. Use `actual`, not `requested`, for duration
+   accounting and record any rounding difference. Account for silence explicitly:
+   112640 jiffies at 44100 Hz and 112896 jiffies at 48000 Hz are both 2 ms. Do not
+   expect every `Update` to have a PCM line, or every created silence to produce an
+   incoming `ProcessMsg(MsgSilence)` line. In particular, the negative-error branch
+   returns its newly created silence directly downstream. Look specifically for a
+   packet-sized residual: at 44100 Hz, 221 samples are 282880 jiffies (5.011338 ms);
+   at 48000 Hz, 240 samples are 282240 jiffies (5 ms).
+4. Record whether `tracked - VariableDelayRight.computed` matches one such packet
+   or silence interval, and whether it changes at the same time as `observer` or
+   `trackOffset`. In the diagnostic `VariableDelayRight::ProcessMsg` line,
+   `remaining` is the incoming `MsgDelay` value, whereas `computed` is the downstream
+   delay after animator-latency subtraction; do not treat them as interchangeable.
+   Also record the animator value and timestamp used by each element because their
+   ALSA snapshots can differ.
 5. Write down the exact order of the ALSA reconfiguration, `VariableDelayRight`
    calculation, and `PhaseAdjuster::TryCalculateDelay`. Do not replace
    `TotalJiffies` with `RemainingJiffies` merely to make the displayed error

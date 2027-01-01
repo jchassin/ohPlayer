@@ -324,12 +324,16 @@ MsgAudio* PhaseAdjuster::AdjustAudio(const Brx& /*aMsgType*/, MsgAudio* aMsg)
             static const TUint kMaxMsgSilence = Jiffies::kPerMs * 2;
             const TUint errAbsolute = (TUint)-error;
             TUint jiffies = std::min(errAbsolute, kMaxMsgSilence);
+            const TUint requestedJiffies = jiffies;
             auto& streamInfo = iDecodedStream->StreamInfo();
             auto silence = iMsgFactory.CreateMsgSilence(
                 jiffies,
                 streamInfo.SampleRate(),
                 streamInfo.BitDepth(),
                 streamInfo.NumChannels());
+            LOG(kMedia, "DIAG PhaseAdjuster::AdjustAudio cause=negative-error requested=%u actual=%u error=%d tracked=%d target=%u observer=%d rate=%u\n",
+                requestedJiffies, silence->Jiffies(), error, trackedJiffies, iDelayJiffies,
+                silence->HasBufferObserver() ? 1 : 0, streamInfo.SampleRate());
             return silence;
         }
         else { // error == 0
