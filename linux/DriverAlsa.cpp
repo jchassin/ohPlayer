@@ -10,6 +10,10 @@
 
 #include "DriverAlsa.h"
 
+#ifdef OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE
+#include "ohpipeline-diagnostic/DiagnosticAlsaDelayCache.h"
+#endif
+
 using namespace OpenHome;
 using namespace OpenHome::Media;
 
@@ -649,6 +653,9 @@ private:
     TUint iRecoverCount;
     TUint iWaitCount;
     TUint iBufferUs;
+#ifdef OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE
+    DiagnosticAlsaDelayCache iDelayCache;
+#endif
 
     static const TUint kSampleBufSize = 16 * 1024;
 };
@@ -1033,13 +1040,6 @@ TBool DriverAlsa::Pimpl::TryProfile(Profile& aProfile,
     if (periodTime < 10000) {
         periodTime = 10000; // 10 ms minimum
     }
-    // A period must fit at least twice in the buffer (PERIODS >= 2): at low
-    // sample rates (e.g. 16 kHz TTS) the 10 ms floor can exceed half the
-    // buffer, which leaves snd_pcm_hw_params() with no valid period and the
-    // whole stream gets rejected. Cap the period at half the buffer.
-    if (periodTime > bufferTime / 2) {
-        periodTime = bufferTime / 2;
-    }
 
     err = snd_pcm_hw_params_set_period_time_near(iHandle,
                                                  hwParams,
@@ -1099,6 +1099,8 @@ TBool DriverAlsa::Pimpl::TryProfile(Profile& aProfile,
 TUint DriverAlsa::Pimpl::DriverDelayJiffies(TUint aSampleRate)
 {
     if (!aSampleRate || iProfileIndex == -1) {
+        OhLog::Print("DriverAlsa: delay report=0 reason=no-profile rate=%u profile=%d state=%d\n",
+                     aSampleRate, iProfileIndex, static_cast<int>(snd_pcm_state(iHandle)));
         return 0;
     }
 
@@ -1107,8 +1109,12 @@ TUint DriverAlsa::Pimpl::DriverDelayJiffies(TUint aSampleRate)
     // rate 24k->48k - the handle is in SETUP/OPEN state and snd_pcm_delay()
     // returns -EBADF. That is expected, not an error: report no delay.
     const snd_pcm_state_t state = snd_pcm_state(iHandle);
+    OhLog::Print("DriverAlsa: delay query rate=%u state=%d\n",
+                 aSampleRate, static_cast<int>(state));
     if (state != SND_PCM_STATE_PREPARED && state != SND_PCM_STATE_RUNNING
         && state != SND_PCM_STATE_PAUSED && state != SND_PCM_STATE_XRUN) {
+        OhLog::Print("DriverAlsa: delay report=0 reason=pcm-state rate=%u state=%d\n",
+                     aSampleRate, static_cast<int>(state));
         return 0;
     }
     int ret = snd_pcm_delay(iHandle, &delayFrames);
@@ -1123,11 +1129,15 @@ TUint DriverAlsa::Pimpl::DriverDelayJiffies(TUint aSampleRate)
                 OhLog::PrintError("DriverAlsa: snd_pcm_delay() error: %s\n",
                                   snd_strerror(ret));
             }
+            OhLog::Print("DriverAlsa: delay report=0 reason=recover-failed rate=%u state=%d ret=%d\n",
+                         aSampleRate, static_cast<int>(state), ret);
             return 0;
         }
 
         ret = snd_pcm_delay(iHandle, &delayFrames);
         if (ret < 0) {
+            OhLog::Print("DriverAlsa: delay report=0 reason=delay-failed rate=%u state=%d ret=%d\n",
+                         aSampleRate, static_cast<int>(state), ret);
             return 0;
         }
     }
@@ -1136,7 +1146,39 @@ TUint DriverAlsa::Pimpl::DriverDelayJiffies(TUint aSampleRate)
         delayFrames = 0;
     }
 
-    return (TUint)delayFrames * Jiffies::PerSample(aSampleRate);
+    snd_pcm_hw_params_t* hwParams;
+    snd_pcm_hw_params_alloca(&hwParams);
+    ret = snd_pcm_hw_params_current(iHandle, hwParams);
+    if (ret < 0) {
+        OhLog::Print("DriverAlsa: delay report=0 reason=hw-params-current rate=%u state=%d ret=%d\n",
+                     aSampleRate, static_cast<int>(state), ret);
+        return 0;
+    }
+
+    unsigned int handleRate = 0;
+    ret = snd_pcm_hw_params_get_rate(hwParams, &handleRate, nullptr);
+    if (ret < 0 || handleRate == 0) {
+        OhLog::Print("DriverAlsa: delay report=0 reason=hw-params-rate rate=%u handleRate=%u state=%d ret=%d\n",
+                     aSampleRate, handleRate, static_cast<int>(state), ret);
+        return 0;
+    }
+
+    const TUint delayJiffies = (TUint)delayFrames * Jiffies::PerSample(handleRate);
+    OhLog::Print("DriverAlsa: delay report rate=%u handleRate=%u state=%d frames=%ld jiffies=%u ms=%u\n",
+                 aSampleRate, handleRate, static_cast<int>(state), static_cast<long>(delayFrames),
+                 delayJiffies, delayJiffies / Jiffies::kPerMs);
+#ifdef OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE
+    TUint cachedDelayJiffies = 0;
+    const TUint reportedDelayJiffies = iDelayCache.Report(state == SND_PCM_STATE_RUNNING,
+                                                          state == SND_PCM_STATE_PREPARED,
+                                                          delayJiffies, cachedDelayJiffies);
+    OhLog::Print("DIAG DriverAlsa: delay cache state=%d actual=%u cached=%u reported=%u rate=%u handleRate=%u\n",
+                 static_cast<int>(state), delayJiffies, cachedDelayJiffies,
+                 reportedDelayJiffies, aSampleRate, handleRate);
+    return reportedDelayJiffies;
+#else
+    return delayJiffies;
+#endif
 }
 
 // DriverAlsa
@@ -1150,7 +1192,7 @@ const TUint DriverAlsa::kSupportedMsgTypes = PipelineElement::MsgType::eMode
 
 DriverAlsa::DriverAlsa(IPipeline& aPipeline, TUint aBufferUs)
     : PipelineElement(kSupportedMsgTypes)
-    , iPimpl(new Pimpl("plug:default", aBufferUs))
+    , iPimpl(new Pimpl("default", aBufferUs))
     , iPipeline(aPipeline)
     , iMutex("alsa")
     , iQuit(false)
@@ -1196,6 +1238,7 @@ void DriverAlsa::AudioThread()
 
 TUint DriverAlsa::PipelineAnimatorBufferJiffies() const
 {
+	OhLog::Print("DriverAlsa: buffer report=0 jiffies reason=stub\n");
 	return 0;
 }
 

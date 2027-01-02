@@ -32,6 +32,38 @@ make
 
 `fetch_deps.sh` downloads the prebuilt dependency packages (ohNet, ohMediaPlayer, ohNetGenerated) and additionally fetches the `Generated/` ohNet headers and device-provider sources from the [ohNetGenerated](https://github.com/openhome/ohNetGenerated) GitHub tag matching the configured version (the prebuilt library does not ship the UPnP MediaServer providers; the Radio Browser needs them).
 
+## Temporary ohPipeline diagnostics
+
+An opt-in diagnostic build instruments local copies of `PhaseAdjuster.cpp` and
+`VariableDelay.cpp` and tests an ALSA `PREPARED` delay-cache hypothesis without
+changing the normal binary's behavior or the dependency archive:
+
+```bash
+cd linux
+make diagnostic
+```
+
+The resulting binary is `raspbian/openhome-player-diagnostic`. See
+[`linux/ohpipeline-diagnostic/README.md`](../linux/ohpipeline-diagnostic/README.md)
+for the source revision, archive replacement checks, cleanup, and capture notes.
+The revocable ALSA A/B procedure and its acoustic acceptance criteria are in
+[`TESTING-ALSA-DELAY-CACHE.md`](../linux/ohpipeline-diagnostic/TESTING-ALSA-DELAY-CACHE.md).
+That experiment did not correct the audible offset and is not a candidate fix.
+
+A separate test-only target reproduces a real-PCM occupancy deficit of 100 ms:
+
+```bash
+cd linux
+make test-starvation-ramper
+```
+
+On the current production code, the test binary intentionally reports three
+failures and exits with status 1; the healthy gapless case and existing ramp
+tests pass. The binary is `raspbian/diagnostic/test-starvation-ramper`. See
+[`TESTING-STARVATION-RAMPER.md`](../linux/ohpipeline-diagnostic/TESTING-STARVATION-RAMPER.md)
+for the exact scenarios and the verified QEMU result. This target does not change
+the normal build or production ohPipeline sources.
+
 ## Package (apt / .deb)
 
 ```bash

@@ -3,6 +3,7 @@
 #include "RadioNowPlaying.h"
 
 #include <OpenHome/Media/PipelineObserver.h>
+#include <OpenHome/Media/Debug.h>
 #include <OpenHome/Types.h>
 #include <OpenHome/Buffer.h>
 #include <OpenHome/Media/Pipeline/Msg.h>
@@ -17,6 +18,7 @@ using namespace OpenHome::Media;
 using namespace OpenHome::Av;
 using namespace OpenHome::Net;
 
+extern void PipelineLogBuffers();
 
 // RaspdacObserver
 RaspdacObserver::RaspdacObserver(Environment& aEnv, SslContext& aSsl, const Brx& aUserAgent)
@@ -86,6 +88,9 @@ void RaspdacObserver::NotifyMetaText(const Brx& aText)
 void RaspdacObserver::NotifyTime(TUint aSeconds)
 {
         iOhMdpIF->setTime(aSeconds);
+        if (Debug::TestLevel(Debug::kPipeline)) {
+            PipelineLogBuffers();
+        }
 	
         //OhLog::Print("Playing %02.02u:%02.02u/%02.02u:%02.02u\r",
 	//	 aSeconds/60, aSeconds%60, aTrackDurationSeconds/60, aTrackDurationSeconds%60);

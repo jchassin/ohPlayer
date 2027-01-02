@@ -127,7 +127,7 @@ public: // from IRebootHandler
  * multiroom. The check runs on each latency change (stream lifecycle), so
  * it always reflects the current group's sender.
  */
-class SongcastLatencyLogger : public IOhmMsgProcessor, private INonCopyable
+class SongcastLatencyLogger : public IOhmMsgProcessor, public IOhmTimestamper, private INonCopyable
 {
 public:
     SongcastLatencyLogger(TUint aDownstreamJiffies);
@@ -135,11 +135,25 @@ public: // from IOhmMsgProcessor
     void Process(OhmMsgAudio& aMsg) override;
     void Process(OhmMsgTrack& aMsg) override;
     void Process(OhmMsgMetatext& aMsg) override;
+public: // from IOhmTimestamper
+    void Start(const Endpoint&) override {}
+    void Stop() override {}
+    TUint Timestamp(TUint aFrame) override;
+    TBool SetSampleRate(TUint) override { return true; }
 private:
     void CheckTarget(TUint aTargetJiffies);
 private:
     const TUint iDownstreamJiffies;
     TUint iLastLatency;
+    TUint64 iLastAudioUs;
+    TUint iLastFrame;
+    TUint iLastNetworkTimestamp;
+    TUint iLastRxTimestamp;
+    TUint64 iLastSampleStart;
+    TUint iLastSampleRate;
+    TBool iHaveLastAudio;
+    TBool iHaveLastNetworkTimestamp;
+    TBool iHaveLastRxTimestamp;
 };
 
 class DummyRaatSignalPath

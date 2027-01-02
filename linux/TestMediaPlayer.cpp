@@ -11,6 +11,7 @@
 #include <OpenHome/Types.h>
 #include <OpenHome/Net/Private/DviStack.h>
 #include <cstdlib>
+#include <chrono>
 #include <unistd.h>
 #include <OpenHome/Av/MediaPlayer.h>
 #include <OpenHome/Av/Product.h>
@@ -158,11 +159,77 @@ void RebootLogger::Reboot(const Brx& aReason)
 SongcastLatencyLogger::SongcastLatencyLogger(TUint aDownstreamJiffies)
     : iDownstreamJiffies(aDownstreamJiffies)
     , iLastLatency(UINT_MAX)
+    , iLastAudioUs(0)
+    , iLastFrame(0)
+    , iLastNetworkTimestamp(0)
+    , iLastRxTimestamp(0)
+    , iLastSampleStart(0)
+    , iLastSampleRate(0)
+    , iHaveLastAudio(false)
+    , iHaveLastNetworkTimestamp(false)
+    , iHaveLastRxTimestamp(false)
 {
+}
+
+TUint SongcastLatencyLogger::Timestamp(TUint)
+{
+    return (TUint)std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
 void SongcastLatencyLogger::Process(OhmMsgAudio& aMsg)
 {
+    const TUint64 nowUs = (TUint64)std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    const TUint frame = aMsg.Frame();
+    const TUint sampleRate = aMsg.SampleRate();
+    const TUint64 sampleStart = aMsg.SampleStart();
+    if (iHaveLastAudio) {
+        const TUint64 localGapUs = nowUs - iLastAudioUs;
+        const TBool rateChanged = (sampleRate != iLastSampleRate);
+        if (localGapUs >= 50000 || rateChanged) {
+            TUint64 senderGapMs = 0;
+            TBool senderGapValid = false;
+            if (aMsg.Timestamped() && iHaveLastNetworkTimestamp && !rateChanged) {
+                const TUint timestampDelta = aMsg.NetworkTimestamp() - iLastNetworkTimestamp;
+                senderGapMs = Jiffies::FromSongcastTime(timestampDelta, sampleRate) / Jiffies::kPerMs;
+                senderGapValid = true;
+            }
+            TUint rxGapMs = 0;
+            TUint rxPreMs = 0;
+            TUint rxProcMs = 0;
+            TBool rxGapValid = false;
+            if (aMsg.RxTimestamped() && iHaveLastRxTimestamp && !rateChanged) {
+                const TUint nowMs = (TUint)(nowUs / 1000);
+                const TUint previousLocalMs = (TUint)(iLastAudioUs / 1000);
+                rxGapMs = aMsg.RxTimestamp() - iLastRxTimestamp;
+                rxPreMs = aMsg.RxTimestamp() - previousLocalMs;
+                rxProcMs = nowMs - aMsg.RxTimestamp();
+                rxGapValid = true;
+            }
+            TInt64 sampleDelta = 0;
+            TBool sampleDeltaValid = false;
+            if (!rateChanged) {
+                sampleDelta = (TInt64)sampleStart - (TInt64)iLastSampleStart;
+                sampleDeltaValid = true;
+            }
+            OhLog::Print("Songcast: audio interval localUs=%llu rxMs=%u preMs=%u procMs=%u rxValid=%u frameDelta=%d sampleDelta=%lld sampleDeltaValid=%u samples=%u rate=%u->%u senderMs=%llu senderValid=%u sampleStart=%llu\n",
+                         localGapUs, rxGapMs, rxPreMs, rxProcMs, rxGapValid,
+                         static_cast<TInt>(frame - iLastFrame), static_cast<long long>(sampleDelta),
+                         sampleDeltaValid, aMsg.Samples(), iLastSampleRate, sampleRate,
+                         senderGapMs, senderGapValid, sampleStart);
+        }
+    }
+    iLastAudioUs = nowUs;
+    iLastFrame = frame;
+    iLastSampleStart = sampleStart;
+    iLastSampleRate = sampleRate;
+    iHaveLastAudio = true;
+    iLastNetworkTimestamp = aMsg.NetworkTimestamp();
+    iHaveLastNetworkTimestamp = aMsg.Timestamped();
+    iLastRxTimestamp = aMsg.RxTimestamp();
+    iHaveLastRxTimestamp = aMsg.RxTimestamped();
+
     const TUint latency = aMsg.MediaLatency();
     if (latency != iLastLatency) {
         iLastLatency = latency;
@@ -833,10 +900,11 @@ void TestMediaPlayer::RegisterPlugins(Environment& aEnv)
     iMediaPlayer->Pipeline().GetThreadPriorities(priorityFiller, priorityFlywheelRamper, priorityStarvationRamper, priorityCodec, priorityEvent);
     const TUint raopServerPriority = priorityFiller;
     iMediaPlayer->Add(SourceFactory::NewRaop(*iMediaPlayer, Optional<IClockPuller>(nullptr), macAddr, raopServerPriority, *iMediaPlayer->Env().MdnsProvider()));
+    IOhmTimestamper* rxTimestamper = (iRxTimestamper != nullptr ? iRxTimestamper : static_cast<IOhmTimestamper*>(iSongcastLatencyLogger.get()));
     iMediaPlayer->Add(SourceFactory::NewReceiver(*iMediaPlayer,
-                                                 Optional<IClockPuller>(iMediaPlayer->Pipeline().PhaseAdjuster()),
+                                                 Optional<IClockPuller>(nullptr),
                                                  Optional<IOhmTimestamper>(iTxTimestamper),
-                                                 Optional<IOhmTimestamper>(iRxTimestamper),
+                                                 Optional<IOhmTimestamper>(rxTimestamper),
                                                  Optional<IOhmMsgProcessor>(*iSongcastLatencyLogger)));
 
 #ifdef RAAT_ENABLE
@@ -1083,17 +1151,14 @@ OpenHome::Net::Library* TestMediaPlayerInit::CreateLibrary(
     initParams->SetDvLpecServerPort(2324);
 #endif
     // Debug log levels. kSources logs track/artist display updates.
-    // kMedia and kPipeline are disabled: they are extremely verbose
-    // (every HLS segment fetch / pipeline element transition is logged)
-    // and were only useful during bring-up.
     // AddLevel (not SetLevel) so the ohPlayer application level enabled in
     // main() (OhLog::kLevel = kApplication0) is preserved.
     Debug::AddLevel(Debug::kSources);
-    //Debug::AddLevel(Debug::kPipeline);
-    //Debug::AddLevel(Debug::kMedia);
+    Debug::AddLevel(Debug::kPipeline);
+    Debug::AddLevel(Debug::kMedia);
     Debug::AddLevel(Debug::kRaat);
     Debug::AddLevel(Debug::kAdapterChange);
-    //Debug::AddLevel(Debug::kSongcast);
+    Debug::AddLevel(Debug::kSongcast);
     Debug::AddLevel(Debug::kOAuth);
     Debug::SetSeverity(Debug::kSeverityInfo);
     Net::Library* lib = new Net::Library(initParams);
