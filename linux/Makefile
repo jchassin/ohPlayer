@@ -71,6 +71,17 @@ DIAG_OBJECTS = $(DIAG_OBJ_DIR)/PhaseAdjuster.cpp.89.o \
 DIAG_DRIVER_OBJECT = $(DIAG_OBJ_DIR)/DriverAlsa.o
 DIAG_LINK_OBJECTS = $(subst $(OBJ_DIR)/DriverAlsa.o,$(DIAG_DRIVER_OBJECT),$(OBJECTS))
 DIAG_TEST_TARGET = $(DIAG_OBJ_DIR)/diagnostic-alsa-delay-cache-test
+DIAG_SR_TEST_OBJ_DIR = $(DIAG_OBJ_DIR)/starvation-ramper
+DIAG_SR_TEST_TARGET = $(OSPLATFORM)/diagnostic/test-starvation-ramper
+DIAG_SR_TEST_RUNNER ?=
+DIAG_SR_TEST_ARCHIVE = $(DIAG_LIB_DIR)/libohMediaPlayerTestUtils.a
+DIAG_SR_TEST_ARCHIVE_SOURCE = $(DEPS_DIR)/ohMediaPlayer/lib/libohMediaPlayerTestUtils.a
+DIAG_SR_TEST_OBJECT = $(DIAG_SR_TEST_OBJ_DIR)/TestStarvationRamper.cpp.123.o
+DIAG_SR_TEST_MAIN_OBJECT = $(DIAG_SR_TEST_OBJ_DIR)/TestStarvationRamperMain.o
+DIAG_SR_TEST_LIBS = $(DIAG_SR_TEST_ARCHIVE) \
+                    $(DEPS_DIR)/ohNet/lib/libTestFramework.a \
+                    -lohPipeline -lohMediaPlayer $(DEPS_DIR)/ohNet/lib/libohNetCore.a \
+                    -lpthread -ldl -lm -lOdp -lssl -lcrypto
 DIAG_LIBS = $(subst -lohPipeline,$(DIAG_ARCHIVE),$(LIBS))
 DIAG_CFLAGS = -Wall -std=c++11 -O2 -g -MMD -MP -DTARG_ARCH=$(TARG_ARCH) \
               -DDEFINE_TRACE -DDEFINE_LITTLE_ENDIAN -fexceptions -fPIC -fvisibility=hidden \
@@ -81,7 +92,7 @@ DIAG_CFLAGS = -Wall -std=c++11 -O2 -g -MMD -MP -DTARG_ARCH=$(TARG_ARCH) \
 # Compilation Build Automation Targets
 # ============================================================================
 
-.PHONY: default all clean clean-diagnostic diagnostic test-diagnostic build install uninstall deb
+.PHONY: default all clean clean-diagnostic diagnostic test-diagnostic test-starvation-ramper build install uninstall deb
 
 default: version build $(TARGET)
 all: default
@@ -131,6 +142,8 @@ $(DIAG_DRIVER_OBJECT): DriverAlsa.cpp DriverAlsa.h $(DIAG_SOURCE_DIR)/Diagnostic
 -include $(OBJECTS:.o=.d)
 -include $(DIAG_OBJECTS:.o=.d)
 -include $(DIAG_DRIVER_OBJECT:.o=.d)
+-include $(DIAG_SR_TEST_OBJECT:.o=.d)
+-include $(DIAG_SR_TEST_MAIN_OBJECT:.o=.d)
 
 .PRECIOUS: $(TARGET) $(OBJECTS)
 
@@ -158,6 +171,32 @@ $(DIAG_TARGET): $(DIAG_LINK_OBJECTS) $(DIAG_ARCHIVE)
 	$(CXX) -Wall $(LDFLAGS) -Wl,--start-group $(DIAG_LINK_OBJECTS) $(DIAG_LIBS) -Wl,--end-group -o $@
 
 diagnostic: version build $(DIAG_TARGET)
+
+$(DIAG_SR_TEST_OBJECT): $(DIAG_SOURCE_DIR)/tests/TestStarvationRamper.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(DIAG_CFLAGS) $(INCLUDES) -c $< -o $@
+
+$(DIAG_SR_TEST_MAIN_OBJECT): $(DIAG_SOURCE_DIR)/tests/TestStarvationRamperMain.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(DIAG_CFLAGS) $(INCLUDES) -c $< -o $@
+
+$(DIAG_SR_TEST_ARCHIVE): $(DIAG_SR_TEST_ARCHIVE_SOURCE) $(DIAG_SR_TEST_OBJECT) Makefile
+	@mkdir -p $(dir $@)
+	cp $(DIAG_SR_TEST_ARCHIVE_SOURCE) $@
+	$(AR) d $@ TestStarvationRamper.cpp.123.o
+	cd $(DIAG_SR_TEST_OBJ_DIR) && $(AR) rcs $(abspath $@) TestStarvationRamper.cpp.123.o
+	@test "$$($(AR) t $@ | grep -c '^TestStarvationRamper.cpp.123.o$$')" -eq 1
+	@$(AR) t $(DIAG_SR_TEST_ARCHIVE_SOURCE) | sort > $@.members.expected
+	@$(AR) t $@ | sort > $@.members.actual
+	@cmp $@.members.expected $@.members.actual
+	@rm -f $@.members.expected $@.members.actual
+
+$(DIAG_SR_TEST_TARGET): $(DIAG_SR_TEST_MAIN_OBJECT) $(DIAG_SR_TEST_ARCHIVE)
+	@mkdir -p $(dir $@)
+	$(CXX) -Wall $(LDFLAGS) -Wl,--start-group $(DIAG_SR_TEST_MAIN_OBJECT) $(DIAG_SR_TEST_LIBS) -Wl,--end-group -o $@
+
+test-starvation-ramper: $(DIAG_SR_TEST_TARGET)
+	timeout 60s $(DIAG_SR_TEST_RUNNER) $<
 
 $(DIAG_TEST_TARGET): $(DIAG_SOURCE_DIR)/tests/DiagnosticAlsaDelayCacheTest.cpp $(DIAG_SOURCE_DIR)/DiagnosticAlsaDelayCache.h
 	@mkdir -p $(dir $@)

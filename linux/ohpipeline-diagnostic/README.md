@@ -1,24 +1,31 @@
 # Temporary ohPipeline diagnostic override
 
-This directory contains local copies of two translation units from
-`openhome/ohPipeline` tag `ohMediaPlayer_1.174.1272`, commit
+The production diagnostic copies come from `openhome/ohPipeline` tag
+`ohMediaPlayer_1.174.1272`, commit
 `7742d43128697affa7ee7e1764114be996f9bf29`:
 
 - `PhaseAdjuster.cpp`
 - `VariableDelay.cpp`
 
-The copies add `DIAG` log messages and read-only snapshots for those messages.
+These copies add `DIAG` log messages and read-only snapshots for those messages.
 They do not change delay calculations, state transitions, buffer sizes, or the
-normal ohPlayer binary. The upstream
-license notices are retained in this directory.
+normal ohPlayer binary.
+
+`tests/TestStarvationRamper.cpp` is a local copy of the upstream test suite from
+the same revision, with bounded PCM-gap regression scenarios added.
+`tests/TestStarvationRamperMain.cpp` is unchanged. Neither test file is linked
+into ohPlayer or used to replace production code. The upstream license notices
+are retained in this directory.
 
 The diagnostic binary also substitutes a separately compiled `DriverAlsa.o`.
 With `OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE`, a `PREPARED` query that returns
 zero reports the last nonzero delay measured by a `RUNNING` query instead. This
-is a behavior-changing, revocable A/B experiment, not a proven fix. The normal
-object and binary do not define the macro and retain the existing zero-delay
-behavior. The atomic cache is only updated by nonzero `RUNNING` query results;
-other states pass through their actual measured value.
+is a behavior-changing, revocable A/B experiment. The on-device comparison did
+not correct the audible offset, so it is rejected as a fix and retained only as
+diagnostic history. The normal object and binary do not define the macro and
+retain the existing zero-delay behavior. The atomic cache is only updated by
+nonzero `RUNNING` query results; other states pass through their actual measured
+value.
 
 ## Build
 
@@ -46,6 +53,22 @@ The diagnostic archive rule deletes the original `PhaseAdjuster.cpp.89.o` and
 with those exact member names, rebuilds the archive index, and checks that each
 member occurs exactly once. It does not use `--allow-multiple-definition` and
 never modifies the dependency archive.
+
+## PCM gap regression test
+
+`make test-starvation-ramper` builds and runs a separate AArch64 test binary
+against the original packaged `libohPipeline.a`. It replaces only
+`TestStarvationRamper.cpp.123.o` in a copy of `libohMediaPlayerTestUtils.a` and
+wraps execution in `timeout 60s`.
+
+On the current production code, the expected result is test-binary exit status 1
+(`make` reports `Error 1`) with three intentional failures: each deficit scenario
+reports a 105 ms target, 5 ms of supplied PCM, and a 100 ms deficit. The healthy
+gapless scenario and all 17 upstream test cases pass. The verified QEMU result was
+8555 of 8558 assertions passing, with no timeout. See
+[`TESTING-STARVATION-RAMPER.md`](TESTING-STARVATION-RAMPER.md) for the exact
+scenarios, bounded cleanup, archive checks, and acceptance criteria for a later
+fix.
 
 The diagnostic objects use C++11, `DEFINE_TRACE` (required for `LOG` output), and
 the visibility/exception/PIC flags matching the packaged ohPipeline objects. Use
