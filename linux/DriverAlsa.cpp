@@ -10,6 +10,10 @@
 
 #include "DriverAlsa.h"
 
+#ifdef OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE
+#include "ohpipeline-diagnostic/DiagnosticAlsaDelayCache.h"
+#endif
+
 using namespace OpenHome;
 using namespace OpenHome::Media;
 
@@ -649,6 +653,9 @@ private:
     TUint iRecoverCount;
     TUint iWaitCount;
     TUint iBufferUs;
+#ifdef OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE
+    DiagnosticAlsaDelayCache iDelayCache;
+#endif
 
     static const TUint kSampleBufSize = 16 * 1024;
 };
@@ -1160,7 +1167,18 @@ TUint DriverAlsa::Pimpl::DriverDelayJiffies(TUint aSampleRate)
     OhLog::Print("DriverAlsa: delay report rate=%u handleRate=%u state=%d frames=%ld jiffies=%u ms=%u\n",
                  aSampleRate, handleRate, static_cast<int>(state), static_cast<long>(delayFrames),
                  delayJiffies, delayJiffies / Jiffies::kPerMs);
+#ifdef OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE
+    TUint cachedDelayJiffies = 0;
+    const TUint reportedDelayJiffies = iDelayCache.Report(state == SND_PCM_STATE_RUNNING,
+                                                          state == SND_PCM_STATE_PREPARED,
+                                                          delayJiffies, cachedDelayJiffies);
+    OhLog::Print("DIAG DriverAlsa: delay cache state=%d actual=%u cached=%u reported=%u rate=%u handleRate=%u\n",
+                 static_cast<int>(state), delayJiffies, cachedDelayJiffies,
+                 reportedDelayJiffies, aSampleRate, handleRate);
+    return reportedDelayJiffies;
+#else
     return delayJiffies;
+#endif
 }
 
 // DriverAlsa

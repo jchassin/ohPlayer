@@ -35,7 +35,8 @@ make
 ## Temporary ohPipeline diagnostics
 
 An opt-in diagnostic build instruments local copies of `PhaseAdjuster.cpp` and
-`VariableDelay.cpp` without changing the normal binary or the dependency archive:
+`VariableDelay.cpp` and tests an ALSA `PREPARED` delay-cache hypothesis without
+changing the normal binary's behavior or the dependency archive:
 
 ```bash
 cd linux
@@ -45,6 +46,8 @@ make diagnostic
 The resulting binary is `raspbian/openhome-player-diagnostic`. See
 [`linux/ohpipeline-diagnostic/README.md`](../linux/ohpipeline-diagnostic/README.md)
 for the source revision, archive replacement checks, cleanup, and capture notes.
+The revocable ALSA A/B procedure and its acoustic acceptance criteria are in
+[`TESTING-ALSA-DELAY-CACHE.md`](../linux/ohpipeline-diagnostic/TESTING-ALSA-DELAY-CACHE.md).
 
 ## Package (apt / .deb)
 

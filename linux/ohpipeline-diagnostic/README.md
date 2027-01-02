@@ -12,6 +12,14 @@ They do not change delay calculations, state transitions, buffer sizes, or the
 normal ohPlayer binary. The upstream
 license notices are retained in this directory.
 
+The diagnostic binary also substitutes a separately compiled `DriverAlsa.o`.
+With `OHPLAYER_DIAG_ALSA_PREPARED_DELAY_CACHE`, a `PREPARED` query that returns
+zero reports the last nonzero delay measured by a `RUNNING` query instead. This
+is a behavior-changing, revocable A/B experiment, not a proven fix. The normal
+object and binary do not define the macro and retain the existing zero-delay
+behavior. The atomic cache is only updated by nonzero `RUNNING` query results;
+other states pass through their actual measured value.
+
 ## Build
 
 From the repository root, after fetching the normal dependencies:
@@ -21,11 +29,17 @@ From the repository root, after fetching the normal dependencies:
 cd linux
 make
 make diagnostic
+make test-diagnostic
 ```
+
+On a host with `g++` but without the target toolchain, run only the policy unit
+test with `make test-diagnostic CXX=g++`.
 
 The normal build remains `raspbian/openhome-player`. The diagnostic build writes
 `raspbian/openhome-player-diagnostic` and uses a separate object directory and a
-copy of `libohPipeline.a` under `raspbian/diagnostic/`.
+copy of `libohPipeline.a` under `raspbian/diagnostic/`. Its link replaces
+`raspbian/objs/DriverAlsa.o` with `raspbian/diagnostic/objs/DriverAlsa.o`; the
+normal link is unchanged.
 
 The diagnostic archive rule deletes the original `PhaseAdjuster.cpp.89.o` and
 `VariableDelay.cpp.89.o` members from the copy, adds the locally compiled objects
@@ -81,3 +95,10 @@ they do not directly measure absolute DS-to-ohPlayer output offset. The
 `PhaseAdjuster::Update`, PCM packet, and silence traces are intentionally verbose;
 use the bounded procedure in [`TESTING.md`](TESTING.md) rather than a long soak capture.
 Raw logs can contain credentials or signed URLs, so redact them before sharing.
+
+For the ALSA cache experiment, follow
+[`TESTING-ALSA-DELAY-CACHE.md`](TESTING-ALSA-DELAY-CACHE.md). Its A/B procedure
+compares the normal and diagnostic binaries from the same commit and requires an
+acoustic measurement, not merely a smaller internal error. Reject the cache if
+the measured offset persists or if starvation, restart, XRUN, or added-silence
+behavior regresses.
